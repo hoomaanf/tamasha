@@ -7,6 +7,3 @@ pkg/
 src/
 *.pkg.tar.*
 *.tar.gz
-
-# AUR package clone (if you keep it inside the project)
-/tamasha-git/
