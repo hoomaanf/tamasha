@@ -215,6 +215,12 @@ case "$ACTION" in
         fi
         chmod 755 "$BIN/$APP"
         install -m 644 "$SRC/packaging/$APP.desktop" "$APPS/$APP.desktop"
+        if [ -n "$PREFIX" ] || [ "$MODE" = user ]; then
+            # "Exec=tamasha" resolves through PATH, which can easily be a *different* copy
+            # (e.g. an older /usr install): point the entry at the launcher we just wrote.
+            sed -i -e "s|^Exec=$APP |Exec=$BIN/$APP |" -e "s|^TryExec=$APP$|TryExec=$BIN/$APP|" \
+                "$APPS/$APP.desktop"
+        fi
         for icon in "$SRC/packaging/icons/hicolor"/*/apps/"$APP".png; do
             size=$(basename "$(dirname "$(dirname "$icon")")")   # e.g. 256x256
             install -Dm 644 "$icon" "$ICONS/$size/apps/$APP.png"
