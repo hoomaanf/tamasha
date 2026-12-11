@@ -35,8 +35,8 @@ def main(argv=None) -> int:
     # --- OpenGL setup must happen before QApplication ---
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     fmt = QSurfaceFormat()
-    fmt.setVersion(3, 3)
-    fmt.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+    fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGLES)
+    fmt.setVersion(3, 2)
     QSurfaceFormat.setDefaultFormat(fmt)
 
     app = QApplication(qt_argv)
