@@ -1,0 +1,18 @@
+#!/usr/bin/python3
+"""
+Tamasha launcher (installed copy).
+
+The installer rewrites the _LIB line below for user/local installs; a system
+install keeps /usr/lib/tamasha. Run the app from the source tree with run.py.
+"""
+import sys
+
+_LIB = "/usr/lib/tamasha"
+
+if _LIB not in sys.path:
+    sys.path.insert(0, _LIB)
+
+from tamasha.app import main   # noqa: E402  (import after sys.path setup)
+
+if __name__ == "__main__":
+    sys.exit(main())

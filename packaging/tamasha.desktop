@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Version=1.1
+Name=Tamasha
+Name[fa]=تماشا
+GenericName=Media Player
+GenericName[fa]=پخش‌کنندهٔ رسانه
+Comment=PotPlayer-style media player for Linux (PyQt6 + libmpv)
+Comment[fa]=پخش‌کنندهٔ ویدیو و موسیقی به سبک PotPlayer برای لینوکس
+Exec=tamasha %U
+TryExec=tamasha
+Icon=tamasha
+Terminal=false
+Categories=AudioVideo;Video;Audio;Player;Qt;
+Keywords=player;video;audio;media;mpv;potplayer;subtitle;playlist;
+Keywords[fa]=پخش‌کننده;ویدیو;موسیقی;فیلم;زیرنویس;
+StartupNotify=true
+StartupWMClass=tamasha
+MimeType=video/mp4;video/matroska;video/webm;video/vnd.avi;video/quicktime;video/mpeg;video/mp2t;video/x-flv;video/x-ms-wmv;video/ogg;video/3gpp;audio/mpeg;audio/flac;audio/vnd.wave;audio/ogg;audio/mp4;audio/aac;audio/x-ms-wma;audio/x-ape;audio/ac3;audio/matroska;audio/vnd.dts;audio/x-aiff;application/vnd.apple.mpegurl;application/vnd.rn-realmedia;application/x-subrip;text/x-ssa;text/vtt;text/x-microdvd;
