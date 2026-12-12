@@ -20,6 +20,7 @@ class SeekBar(QSlider):
     hover_left = pyqtSignal()              # pointer left the bar
 
     TICK_H = 4                             # chapter tick height (px, drawn above the groove)
+    BOOKMARK_H = 4                         # bookmark tick height (px, drawn below the groove)
 
     def __init__(self):
         super().__init__(Qt.Orientation.Horizontal)
@@ -30,12 +31,18 @@ class SeekBar(QSlider):
         self.setMinimumHeight(22)          # keeps room for the chapter ticks above the groove
         self.dragging = False
         self._chapters: list[dict] = []
+        self._bookmarks: list[float] = []
         self._ab: tuple[float, float] = (-1.0, -1.0)
 
     # ---- state pushed by features --------------------------------------
     def set_chapters(self, chapters) -> None:
         """chapters: mpv chapter-list entries (time, title)."""
         self._chapters = [c for c in (chapters or []) if isinstance(c, dict)]
+        self.update()
+
+    def set_bookmarks(self, times) -> None:
+        """Bookmark positions in seconds (per file); drawn as golden ticks."""
+        self._bookmarks = [float(t) for t in (times or [])]
         self.update()
 
     def set_ab(self, a: float, b: float) -> None:
@@ -100,6 +107,12 @@ class SeekBar(QSlider):
             for ch in self._chapters:
                 x = int(self._x_of(float(ch.get("time", 0.0) or 0.0)))
                 p.drawLine(x, 2, x, 2 + self.TICK_H)
+        if self._bookmarks:
+            p.setPen(QPen(QColor(240, 190, 80)))
+            y = int(groove.bottom()) + 1
+            for t in self._bookmarks:
+                x = int(self._x_of(t))
+                p.drawLine(x, y, x, y + self.BOOKMARK_H)
 
     # ---- input ---------------------------------------------------------
     def mousePressEvent(self, e):

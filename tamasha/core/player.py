@@ -63,6 +63,9 @@ class Player(QObject):
             vo="libmpv",              # render through our QOpenGLWidget (works on Wayland and X11)
             keep_open="yes",          # stay on the last frame; Session decides what comes next
             idle="yes",
+            # python-mpv turns cover art off on every instance it creates; a player wants it:
+            # an audio file with an embedded cover gets a picture instead of a black screen
+            audio_display="embedded-first",
             osc="no",
             input_default_bindings="no",
             input_vo_keyboard="no",
@@ -193,6 +196,10 @@ class Player(QObject):
     def has_video(self) -> bool:
         """True when the current file has a real video track (cover art does not count)."""
         return any(t.get("type") == "video" and not t.get("image") for t in self.tracks)
+
+    def has_cover(self) -> bool:
+        """True when the file carries embedded cover art (mpv shows it as the picture)."""
+        return any(t.get("type") == "video" and t.get("image") for t in self.tracks)
 
     # ------------------------------------------------------------------
     # playback

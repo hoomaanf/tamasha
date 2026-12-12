@@ -39,6 +39,8 @@ QToolButton:pressed { background: #42424c; }
 QSlider::groove:horizontal { height: 4px; background: #3a3a43; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #3d8bfd; border-radius: 2px; }
 QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; background: #ececf2; }
+QSlider::groove:vertical { width: 4px; background: #3a3a43; border-radius: 2px; }
+QSlider::handle:vertical { width: 12px; height: 12px; margin: 0 -4px; border-radius: 6px; background: #ececf2; }
 QSlider#SeekBar::groove:horizontal { height: 6px; border-radius: 3px; }
 QSlider#SeekBar::sub-page:horizontal { border-radius: 3px; }
 QSlider#SeekBar::handle:horizontal { width: 10px; height: 10px; margin: -2px 0; }
@@ -56,6 +58,7 @@ QToolTip { background: #25252b; color: #e2e2e8; border: 1px solid #3a3a43; paddi
 QScrollBar:vertical { background: #17171b; width: 10px; }
 QScrollBar::handle:vertical { background: #3a3a43; border-radius: 4px; min-height: 24px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+#PlaylistTotal { color: #a9a9b3; border-top: 1px solid #2c2c33; }
 """
 
 LIGHT = """
@@ -69,6 +72,8 @@ QToolButton:pressed { background: #d2d2d9; }
 QSlider::groove:horizontal { height: 4px; background: #c9c9d1; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #2f74d0; border-radius: 2px; }
 QSlider::handle:horizontal { width: 12px; height: 12px; margin: -4px 0; border-radius: 6px; background: #3a3a42; }
+QSlider::groove:vertical { width: 4px; background: #c9c9d1; border-radius: 2px; }
+QSlider::handle:vertical { width: 12px; height: 12px; margin: 0 -4px; border-radius: 6px; background: #3a3a42; }
 QSlider#SeekBar::groove:horizontal { height: 6px; border-radius: 3px; }
 QSlider#SeekBar::sub-page:horizontal { border-radius: 3px; }
 QSlider#SeekBar::handle:horizontal { width: 10px; height: 10px; margin: -2px 0; }
@@ -86,6 +91,7 @@ QToolTip { background: #ffffff; color: #2a2a30; border: 1px solid #cfcfd6; paddi
 QScrollBar:vertical { background: #f0f0f2; width: 10px; }
 QScrollBar::handle:vertical { background: #c4c4cc; border-radius: 4px; min-height: 24px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
+#PlaylistTotal { color: #5f5f6b; border-top: 1px solid #dcdce2; }
 """
 
 BUILTIN = {"dark": DARK, "light": LIGHT}

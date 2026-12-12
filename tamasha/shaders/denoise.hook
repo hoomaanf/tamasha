@@ -1,0 +1,31 @@
+//!DESC Tamasha: edge-preserving denoise
+//!HOOK LUMA
+//!BIND HOOKED
+//
+// Averages the 3x3 neighbourhood but only where the neighbours look like the
+// centre pixel, so grain and blocking calm down while edges stay where they are.
+
+#define TAMASHA_STRENGTH 0.6
+#define TAMASHA_RANGE 0.10      // luma difference that still counts as "the same area"
+
+vec4 hook() {
+    vec2 pt = HOOKED_pt;
+    float c = HOOKED_tex(HOOKED_pos).x;
+    float sum = 0.0;
+    float weight = 0.0;
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            vec2 off = vec2(float(dx) * pt.x, float(dy) * pt.y);
+            vec2 pos = clamp(HOOKED_pos + off, pt * 0.5, vec2(1.0) - pt * 0.5);
+            float v = HOOKED_tex(pos).x;
+            float w = 1.0 - smoothstep(0.0, TAMASHA_RANGE, abs(v - c));
+            sum += v * w;
+            weight += w;
+        }
+    }
+    float avg = weight > 1e-5 ? sum / weight : c;
+    return vec4(mix(c, avg, TAMASHA_STRENGTH), 0.0, 0.0, 1.0);
+}

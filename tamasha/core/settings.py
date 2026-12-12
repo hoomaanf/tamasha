@@ -26,6 +26,7 @@ DEFAULTS: dict = {
     "playback": {
         "resume": True,
         "autoplay_next": True,
+        "keep_awake": True,       # no screen blanking / idle suspend while playing
         "repeat": "off",          # off | all | one
         "shuffle": False,
         "seek_small": 5,
@@ -33,14 +34,21 @@ DEFAULTS: dict = {
         "seek_large": 60,
         "speed_step": 0.1,
     },
-    "video": {"hwdec": "auto-safe"},
-    "audio": {"volume": 100, "volume_max": 200, "volume_step": 5, "mute": False},
+    "video": {"hwdec": "auto-safe", "shaders": [], "visualizer": "bars"},
+    "playlist": {
+        "auto_duration": True,    # read lengths in the background (per item and the total)
+    },
+    "audio": {"volume": 100, "volume_max": 200, "volume_step": 5, "mute": False,
+              # graphic equalizer (see core/eq.py); "Custom" is not a preset name
+              "eq": {"enabled": False, "preset": "Flat", "preamp": 0.0,
+                     "bands": [0.0] * 10}},
     # seek bar extras (Stage A): hover thumbnails, chapter ticks, A-B region
     "seekbar": {
         "preview": True,
         "preview_width": 240,
         "preview_delay_ms": 120,
         "chapter_marks": True,
+        "bookmark_marks": True,
         "ab_region": True,
     },
     # action_id -> "Ctrl+X"  or  ["Ctrl+X", "Y"]   (overrides the default shortcut)

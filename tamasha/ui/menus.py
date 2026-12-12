@@ -27,6 +27,9 @@ DEFAULT_LAYOUT: list = [
         "playback.speed_up", "playback.speed_down", "playback.speed_reset", "-",
         "playback.ab_loop",
         ("@chapters", "Chapters"),
+        ("@bookmarks", "Bookmarks"), "-",
+        "bookmarks.add", "bookmarks.next", "bookmarks.prev", "-",
+        "power.keep_awake",
     ]),
     ("Video", [
         ("@aspect", "Aspect ratio"),
@@ -42,12 +45,15 @@ DEFAULT_LAYOUT: list = [
             "view.color_reset",
         ]),
         "-",
+        ("@shaders", "Shaders"),
+        ("@visualizer", "Visualization"),
         "view.screenshot",
     ]),
     ("Audio", [
         ("@audio_tracks", "Audio track"), "-",
         "audio.volume_up", "audio.volume_down", "audio.toggle_mute", "-",
-        "audio.delay_minus", "audio.delay_plus", "audio.delay_reset",
+        "audio.delay_minus", "audio.delay_plus", "audio.delay_reset", "-",
+        "audio.equalizer", "audio.equalizer_settings",
     ]),
     ("Subtitles", [
         "subtitles.toggle",

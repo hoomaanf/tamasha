@@ -36,6 +36,18 @@ class Playlist(QObject):
         self.changed.emit()
         return first
 
+    def insert(self, index: int, paths) -> int:
+        """Insert at `index` (clamped to the ends); returns where the first item landed."""
+        paths = list(paths)
+        if not paths:
+            return -1
+        index = max(0, min(int(index), len(self.items)))
+        self.items[index:index] = paths
+        if self.current >= index:
+            self.current += len(paths)
+        self.changed.emit()
+        return index
+
     def clear(self) -> None:
         self.items.clear()
         self.current = -1
@@ -64,6 +76,33 @@ class Playlist(QObject):
             return
         self.items = [self.items[i] for i in order]
         self.current = order.index(self.current) if self.current in order else -1
+
+    def move(self, indices, delta: int) -> None:
+        """Shift the given rows by `delta` positions; a multi-selection keeps its order."""
+        n = len(self.items)
+        selected = {i for i in indices if 0 <= i < n}
+        if not selected or delta == 0:
+            return
+        step = 1 if delta > 0 else -1
+        order = list(range(n))              # order[pos] = original index now at pos
+        positions = set(selected)
+        for _ in range(abs(int(delta))):
+            moved = False
+            # move the row closest to the destination first, so a block keeps its order
+            for p in sorted(positions, reverse=step > 0):
+                q = p + step
+                if q < 0 or q >= n or q in positions:
+                    continue
+                order[p], order[q] = order[q], order[p]
+                positions.discard(p)
+                positions.add(q)
+                moved = True
+            if not moved:
+                break                       # already at the edge
+        self.items = [self.items[i] for i in order]
+        if self.current >= 0:
+            self.current = order.index(self.current)
+        self.changed.emit()
 
     def next_index(self, auto: bool = False):
         n = len(self.items)

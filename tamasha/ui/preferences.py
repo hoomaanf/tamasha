@@ -4,8 +4,8 @@ To add a page: write a QWidget with an apply() method and add it in PreferencesD
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QKeySequence
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QColor, QDesktopServices, QKeySequence
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
     QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
@@ -93,12 +93,15 @@ class PlaybackPage(QWidget):
         self.resume.setChecked(bool(s.get("playback.resume")))
         self.autonext = QCheckBox("Play the next item automatically")
         self.autonext.setChecked(bool(s.get("playback.autoplay_next")))
+        self.keep_awake = QCheckBox("Keep the screen and the computer awake while playing")
+        self.keep_awake.setChecked(bool(s.get("playback.keep_awake", True)))
         self.repeat = QComboBox()
         self.repeat.addItems(["off", "all", "one"])
         self.repeat.setCurrentText(s.get("playback.repeat", "off"))
         self.seeks = {}
         form.addRow(self.resume)
         form.addRow(self.autonext)
+        form.addRow(self.keep_awake)
         form.addRow("Repeat", self.repeat)
         for key, label in (("seek_small", "Small seek (s)"), ("seek_medium", "Medium seek (s)"), ("seek_large", "Large seek (s)")):
             sp = QSpinBox()
@@ -111,11 +114,14 @@ class PlaybackPage(QWidget):
         self.step.setSingleStep(0.05)
         self.step.setValue(float(s.get("playback.speed_step", 0.1)))
         form.addRow("Speed step", self.step)
+        form.addRow(QLabel("Keeping awake stops idle blanking and idle suspend; a suspend or a "
+                           "shutdown you ask for still works."))
 
     def apply(self):
         s = self.ctx.settings
         s.set("playback.resume", self.resume.isChecked())
         s.set("playback.autoplay_next", self.autonext.isChecked())
+        s.set("playback.keep_awake", self.keep_awake.isChecked())
         s.set("playback.repeat", self.repeat.currentText())
         for key, sp in self.seeks.items():
             s.set(f"playback.{key}", sp.value())
@@ -134,11 +140,30 @@ class VideoPage(QWidget):
         form.addRow("Hardware decoding", self.hwdec)
         form.addRow(QLabel("Applies immediately; 'no' = software decoding."))
 
+        self.shaders_dir = config_dir() / "shaders"
+        self.shaders_dir.mkdir(parents=True, exist_ok=True)
+        open_shaders = QPushButton("Open folder")
+        open_shaders.clicked.connect(
+            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.shaders_dir))))
+        form.addRow("Shaders", open_shaders)
+        form.addRow(QLabel("Pick them in Video → Shaders; drop .hook/.glsl files into " + str(self.shaders_dir)))
+
+        self.visualizer = QComboBox()
+        self.visualizer.addItem("Off", "off")
+        for mode, label in (("bars", "Bars"), ("waves", "Waves"), ("scope", "Scope")):
+            self.visualizer.addItem(label, mode)
+        current = str(ctx.settings.get("video.visualizer", "bars") or "bars")
+        self.visualizer.setCurrentIndex(max(0, self.visualizer.findData(current)))
+        form.addRow("Audio visualization", self.visualizer)
+        form.addRow(QLabel("What to show for audio files that have no cover art (real videos are\n"
+                           "never touched). Also in Video → Visualization."))
+
     def apply(self):
         v = self.hwdec.currentText().strip() or "auto-safe"
         if v != self.ctx.settings.get("video.hwdec"):
             self.ctx.settings.set("video.hwdec", v)
             self.ctx.player.set("hwdec", v)
+        self.ctx.settings.set("video.visualizer", self.visualizer.currentData() or "bars")
 
 
 class AudioPage(QWidget):
@@ -156,6 +181,9 @@ class AudioPage(QWidget):
         form.addRow("Volume step (%)", self.step)
         form.addRow("Maximum volume (%)", self.vmax)
         form.addRow(QLabel("Maximum volume takes effect after restart."))
+        self.equalizer = QPushButton("Equalizer…")
+        self.equalizer.clicked.connect(lambda: self.ctx.actions.trigger("audio.equalizer_settings"))
+        form.addRow(self.equalizer)
 
     def apply(self):
         self.ctx.settings.set("audio.volume_step", self.step.value())

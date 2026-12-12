@@ -15,6 +15,7 @@ class AppContext:
     playlist: Any
     history: Any
     session: Any
+    bookmarks: Any = None
     window: Any = None  # set when MainWindow is created (features must use it lazily)
     # Right-click menu layout (see ui/menus.py). Features/plugins may edit it.
     menu_layout: list = field(default_factory=list)
@@ -27,6 +28,8 @@ class AppContext:
             return
         self._down = True
         self.session.shutdown()
+        if self.bookmarks is not None:
+            self.bookmarks.save()
         if self.window is not None:
             self.window.video.shutdown()   # free the GL render context BEFORE terminating mpv
         self.player.shutdown()

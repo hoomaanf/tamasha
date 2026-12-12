@@ -1,0 +1,19 @@
+//!DESC Tamasha: unsharp mask (sharpen)
+//!HOOK LUMA
+//!BIND HOOKED
+//
+// A 5-tap unsharp mask on the luma plane: cheap, and it brings back detail that
+// soft upscaling ate. Strength is deliberately mild so it never rings badly.
+
+#define TAMASHA_STRENGTH 0.8
+
+vec4 hook() {
+    vec2 pt = HOOKED_pt;
+    float c = HOOKED_tex(HOOKED_pos).x;
+    float n = HOOKED_tex(clamp(HOOKED_pos + vec2(0.0, -pt.y), pt * 0.5, vec2(1.0) - pt * 0.5)).x;
+    float s = HOOKED_tex(clamp(HOOKED_pos + vec2(0.0,  pt.y), pt * 0.5, vec2(1.0) - pt * 0.5)).x;
+    float w = HOOKED_tex(clamp(HOOKED_pos + vec2(-pt.x, 0.0), pt * 0.5, vec2(1.0) - pt * 0.5)).x;
+    float e = HOOKED_tex(clamp(HOOKED_pos + vec2( pt.x, 0.0), pt * 0.5, vec2(1.0) - pt * 0.5)).x;
+    float blur = (n + s + w + e + 2.0 * c) / 6.0;
+    return vec4(clamp(c + TAMASHA_STRENGTH * (c - blur), 0.0, 1.0), 0.0, 0.0, 1.0);
+}

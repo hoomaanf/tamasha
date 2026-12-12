@@ -44,6 +44,7 @@ def main(argv=None) -> int:
     app.setApplicationVersion(VERSION)
     app.setDesktopFileName(APP_ID)   # Wayland app-id: matches packaging/tamasha.desktop
 
+    from .core.bookmarks import Bookmarks
     from .core.context import AppContext
     from .core.history import History
     from .core.actions import ActionRegistry
@@ -64,6 +65,9 @@ def main(argv=None) -> int:
     single = SingleInstance(f"{APP_ID}-{os.getuid()}")
     if settings.get("general.single_instance") and not args.new_instance:
         if single.try_send(paths):
+            # say so: a silent exit looks like "the app does not start at all"
+            print(f"{APP_NAME} is already running - handed it the file(s). "
+                  f"Use --new-instance for a second window.")
             return 0   # handed over to the running instance
 
     apply_theme(app, settings)
@@ -71,9 +75,10 @@ def main(argv=None) -> int:
     player = Player(settings)
     playlist = Playlist(settings)
     history = History()
+    bookmarks = Bookmarks()
     session = Session(settings, player, playlist, history)
     actions = ActionRegistry(settings)
-    ctx = AppContext(app, settings, actions, player, playlist, history, session)
+    ctx = AppContext(app, settings, actions, player, playlist, history, session, bookmarks=bookmarks)
     ctx.menu_layout = copy.deepcopy(DEFAULT_LAYOUT)
 
     load_all(ctx)                       # features + user plugins register their actions here
