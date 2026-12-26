@@ -8,3 +8,5 @@ src/
 *.pkg.tar.*
 *.tar.gz
 .zcode
+# makepkg source cache for the local AUR recipe (bare clone named after the source)
+packaging/aur/tamasha-git/tamasha/
