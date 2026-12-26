@@ -4,11 +4,11 @@ Everything needed to install Tamasha, with or without Arch.
 
 | path | what it is |
 |---|---|
-| `install.sh` | distro-independent installer/uninstaller (installs from this source tree) |
-| `bin/tamasha` | the launcher that gets installed as `…/bin/tamasha` (the installer only rewrites its `_LIB` line) |
+| `install.sh` | distro-independent installer/uninstaller that compiles the app and installs the compiled binary |
+| `build.sh` | Nuitka build script: compiles Tamasha into a single native executable (`dist/tamasha`) |
 | `tamasha.desktop` | desktop entry: name, icon, mimetypes, "Open with", keywords |
 | `icons/` | icon pipeline: source artwork → transparent master → hicolor sizes (see below) |
-| `aur/tamasha-git/` | the **only** AUR package: clones the git repository and packages it |
+| `aur/tamasha-git/` | the **only** AUR package: clones the git repository, compiles it and packages the binary |
 
 `aur/tamasha-git/` holds two files and nothing else, which is exactly what the AUR
 wants: `PKGBUILD` (the recipe) and `.SRCINFO` (the metadata the AUR website reads;
@@ -18,11 +18,19 @@ tagged releases; until then `-git` is the honest choice.
 
 ## Install without a package manager (any distribution)
 
-    ./packaging/install.sh                  # ~/.local, no root
-    sudo ./packaging/install.sh --system    # /usr
-    ./packaging/install.sh --deps           # install mpv + PyQt6 + python-mpv
+    ./packaging/install.sh                  # compile and install into ~/.local, no root
+    sudo ./packaging/install.sh --system    # compile and install into /usr
+    ./packaging/install.sh --deps           # install mpv + PyQt6 + python-mpv + compiler + patchelf
     ./packaging/install.sh --dry-run        # print the plan, change nothing
     ./packaging/install.sh --uninstall      # remove an installed copy
+
+`install.sh` runs `packaging/build.sh`, which compiles the application on the user's
+machine with Nuitka into a single native executable (no `.py` files are copied to the
+installed system). If Nuitka is missing it is fetched into a build virtualenv under
+`~/.cache/tamasha/build-venv`; the executable is cached under
+`~/.cache/tamasha/Tamasha/<version>` for fast subsequent starts. The binary is installed
+as `<prefix>/bin/tamasha` together with the desktop entry and icons. It dynamically
+links the system Qt6 and libmpv libraries, so those runtime packages stay installed.
 
 `--deps` detects the distribution from `/etc/os-release` (Arch/Parch/Manjaro, Debian/Ubuntu,
 Fedora/RHEL, openSUSE…) and falls back to whichever package manager exists, so derivatives
@@ -41,9 +49,10 @@ portals accept the app id; otherwise Qt prints one warning at startup (see below
 
     cd packaging/aur/tamasha-git && makepkg -si
 
-`url=` and `source=` already point at <https://github.com/hoomaanf/tamasha>. `pkgver()`
-derives the version from the commit count and hash, so there is no `pkgver` to bump by
-hand.
+`build()` creates a temporary virtualenv, installs Nuitka there and runs `packaging/build.sh`,
+so the package installs a compiled binary. `url=` and `source=` already point at
+<https://github.com/hoomaanf/tamasha>. `pkgver()` derives the version from the commit count
+and hash, so there is no `pkgver` to bump by hand.
 
 ## Publish to the AUR
 
@@ -77,7 +86,9 @@ loads `tamasha/ui/app_icon.png` and falls back to a drawn placeholder when it is
     python-mpv       (AUR on Arch; python3-mpv on Debian/Fedora; pip everywhere else)
 
 Optional: `breeze`/`breeze-icons` (native look on Plasma), `papirus-icon-theme`,
-`yt-dlp` (URLs), `ffmpeg`, `uchardet`.
+`yt-dlp` (URLs), `ffmpeg`, `uchardet` (automatic legacy subtitle encoding detection when mpv
+is built with it). Subtitles are rendered by libass with HarfBuzz/FriBidi, so Persian/Arabic
+shaping and RTL ordering work with any Persian-capable font; pick one in Preferences → Subtitles.
 
 ## Portal warning
 

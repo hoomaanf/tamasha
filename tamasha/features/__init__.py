@@ -23,11 +23,47 @@ def _register(mod, ctx) -> None:
             traceback.print_exc()
 
 
+# Built-in feature modules, in load order. Listed explicitly so a compiled build
+# (where no .py files exist on disk) still finds them; in a source checkout any
+# extra module added to this package is discovered by pkgutil as before.
+BUILTIN = (
+    "appearance",
+    "audio",
+    "bookmarks",
+    "equalizer",
+    "playback",
+    "playlist",
+    "power",
+    "preferences",
+    "seekbar",
+    "shaders",
+    "subtitles",
+    "view",
+    "visualizer",
+    "welcome",
+)
+
+
+def _feature_names() -> list[str]:
+    names = set(BUILTIN)
+    try:
+        for info in pkgutil.iter_modules(__path__):
+            if not info.name.startswith("_"):
+                names.add(info.name)
+    except Exception:
+        pass
+    return sorted(names)
+
+
 def load_all(ctx) -> None:
-    for info in pkgutil.iter_modules(__path__):
-        if info.name.startswith("_"):
+    for name in _feature_names():
+        try:
+            mod = importlib.import_module(f"{__name__}.{name}")
+        except Exception:
+            print(f"[features] could not import {name}:")
+            traceback.print_exc()
             continue
-        _register(importlib.import_module(f"{__name__}.{info.name}"), ctx)
+        _register(mod, ctx)
 
     plugins = config_dir() / "plugins"
     if plugins.is_dir():

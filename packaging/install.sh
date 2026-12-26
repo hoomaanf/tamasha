@@ -3,15 +3,16 @@
 #
 #   ./packaging/install.sh                  user install   (~/.local, no root)
 #   sudo ./packaging/install.sh --system    system install (/usr)
-#   ./packaging/install.sh --deps           install the runtime dependencies
+#   ./packaging/install.sh --deps           install the build + runtime dependencies
 #   ./packaging/install.sh --dry-run        show what would be done, change nothing
 #   ./packaging/install.sh --uninstall      remove a user install
 #   ./packaging/install.sh --prefix DIR     install under DIR (packaging/tests)
 #
-# It copies the Python package, the launcher, the desktop entry, the icons, the
-# licence and the README, then refreshes the desktop/icon caches. Everything comes
-# from this source tree, so it works the same on Arch, Debian, Fedora, openSUSE...
-# (Arch users can also just build packaging/aur/tamasha-git/PKGBUILD.)
+# It compiles the application into a native executable on this machine with
+# Nuitka (see packaging/build.sh), then installs that binary, the desktop entry,
+# the icons, the licence and the README, and refreshes the desktop/icon caches.
+# Everything comes from this source tree, so it works the same on Arch, Debian,
+# Fedora, openSUSE... (Arch users can also build packaging/aur/tamasha-git/PKGBUILD.)
 
 set -eu
 
@@ -28,7 +29,7 @@ Usage: packaging/install.sh [options]
   --user            install into ~/.local (default, no root needed)
   --system          install into /usr (run with sudo)
   --prefix DIR      install into DIR instead of ~/.local or /usr
-  --deps            install the runtime dependencies (mpv, PyQt6, python-mpv)
+  --deps            install the build and runtime dependencies (mpv, PyQt6, python-mpv, compiler, patchelf)
   --dry-run         print the plan (paths + dependency command) and exit
   --uninstall       remove an installed copy (settings are kept)
   -h, --help        this text
@@ -112,15 +113,16 @@ distro_family() {
 deps_plan() {
     case "$(distro_family)" in
         arch)
-            echo "pacman -S --needed mpv python-pyqt6"
+            echo "pacman -S --needed mpv python-pyqt6 gcc patchelf"
             echo "python-mpv is AUR-only here: yay -S python-mpv   (or: python3 -m pip install --user python-mpv)"
+            echo "Nuitka is fetched into a build virtualenv by packaging/build.sh"
             ;;
-        debian) echo "sudo apt-get install mpv python3-pyqt6 python3-mpv" ;;
-        fedora) echo "sudo dnf install mpv python3-pyqt6 python3-mpv" ;;
-        suse)   echo "sudo zypper install mpv python3-PyQt6 python3-mpv" ;;
+        debian) echo "sudo apt-get install mpv python3-pyqt6 python3-mpv gcc python3-dev patchelf python3-venv" ;;
+        fedora) echo "sudo dnf install mpv python3-pyqt6 python3-mpv gcc python3-devel patchelf" ;;
+        suse)   echo "sudo zypper install mpv python3-PyQt6 python3-mpv gcc python3-devel patchelf" ;;
         *)
-            echo "unknown distribution: install mpv (with libmpv) from your repositories, then"
-            echo "  python3 -m pip install --user PyQt6 python-mpv"
+            echo "unknown distribution: install mpv (with libmpv), a C compiler, patchelf, python3-venv"
+            echo "and the Python modules:  python3 -m pip install --user PyQt6 python-mpv"
             ;;
     esac
 }
@@ -140,7 +142,7 @@ pip_user() {
 install_deps() {
     case "$(distro_family)" in
         arch)
-            run_root pacman -S --needed --noconfirm mpv python-pyqt6
+            run_root pacman -S --needed --noconfirm mpv python-pyqt6 gcc patchelf
             if ! python3 -c 'import mpv' >/dev/null 2>&1; then
                 if command -v yay >/dev/null 2>&1; then yay -S --needed --noconfirm python-mpv
                 elif command -v paru >/dev/null 2>&1; then paru -S --needed --noconfirm python-mpv
@@ -149,10 +151,10 @@ install_deps() {
             ;;
         debian)
             run_root apt-get update
-            run_root apt-get install -y mpv python3-pyqt6 python3-mpv
+            run_root apt-get install -y mpv python3-pyqt6 python3-mpv gcc python3-dev patchelf python3-venv
             ;;
-        fedora) run_root dnf install -y mpv python3-pyqt6 python3-mpv ;;
-        suse)   run_root zypper --non-interactive install mpv python3-PyQt6 python3-mpv ;;
+        fedora) run_root dnf install -y mpv python3-pyqt6 python3-mpv gcc python3-devel patchelf ;;
+        suse)   run_root zypper --non-interactive install mpv python3-PyQt6 python3-mpv gcc python3-devel patchelf ;;
         *)      echo "install.sh: unknown distribution, trying pip for the python modules" ;;
     esac
     # whatever the package manager did not provide (old distro, no python-mpv package…)
@@ -160,7 +162,7 @@ install_deps() {
     python3 -c 'import mpv' >/dev/null 2>&1 || pip_user python-mpv
     echo
     if python3 -c 'import PyQt6, mpv' >/dev/null 2>&1; then
-        echo "dependencies look complete (mpv, PyQt6, python-mpv)"
+        echo "dependencies look complete (mpv, PyQt6, python-mpv, build tools)"
     else
         echo "install.sh: some python modules are still missing - see the messages above" >&2
     fi
@@ -183,8 +185,8 @@ if [ "$DRY" = 1 ]; then
     echo "dry run (nothing will be changed)"
     echo "  distribution family: $(distro_family)"
     echo "  action:              $ACTION"$([ -n "$PREFIX" ] && echo " into $PREFIX")
-    echo "  launcher:            $BIN/$APP"
-    echo "  modules:             $LIB/$APP"
+    echo "  build:               Nuitka compiles a native binary (packaging/build.sh)"
+    echo "  binary:              $BIN/$APP"
     echo "  desktop entry:       $APPS/$APP.desktop"
     echo "  icons:               $ICONS/<size>/apps/$APP.png"
     echo "  dependencies:"
@@ -204,16 +206,16 @@ case "$ACTION" in
             deps_plan | sed 's/^/            /' >&2
         fi
 
-        install -d "$BIN" "$LIB" "$APPS" "$ICONS" "$LIC" "$DOCS"
-        rm -rf "$LIB/$APP"
-        cp -r "$SRC/$APP" "$LIB/$APP"
-        find "$LIB/$APP" -name '__pycache__' -type d -prune -exec rm -rf '{}' +
-        sed "s|^_LIB = .*|_LIB = \"$LIB\"|" "$SRC/packaging/bin/$APP" > "$BIN/$APP"
-        if [ -n "$PREFIX" ] || [ "$MODE" = user ]; then
-            # /usr/bin/python3 is not guaranteed outside Arch
-            sed -i '1s|^#!/usr/bin/python3$|#!/usr/bin/env python3|' "$BIN/$APP"
-        fi
-        chmod 755 "$BIN/$APP"
+        BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/tamasha-build.XXXXXX")
+        trap 'rm -rf "$BUILD_DIR"' EXIT HUP INT TERM
+        echo "Compiling Tamasha (this may take a few minutes) ..."
+        "$SRC/packaging/build.sh" --output-dir "$BUILD_DIR"
+        BUILT=$BUILD_DIR/$APP
+        [ -x "$BUILT" ] || { echo "install.sh: build did not produce $BUILT" >&2; exit 1; }
+
+        install -d "$BIN" "$APPS" "$ICONS" "$LIC" "$DOCS"
+        rm -rf "$LIB"          # remove a pre-compile (pure Python) install
+        install -m 755 "$BUILT" "$BIN/$APP"
         install -m 644 "$SRC/packaging/$APP.desktop" "$APPS/$APP.desktop"
         if [ -n "$PREFIX" ] || [ "$MODE" = user ]; then
             # "Exec=tamasha" resolves through PATH, which can easily be a *different* copy
@@ -229,9 +231,8 @@ case "$ACTION" in
         install -m 644 "$SRC/README.md" "$DOCS/README.md"
         refresh_caches
 
-        echo "Tamasha installed:"
-        echo "  launcher   $BIN/$APP"
-        echo "  modules    $LIB/$APP"
+        echo "Tamasha installed (compiled binary):"
+        echo "  binary     $BIN/$APP"
         echo "  desktop    $APPS/$APP.desktop"
         echo "  icons      $ICONS/{16x16,...,512x512}/apps/$APP.png"
         echo
@@ -244,14 +245,16 @@ case "$ACTION" in
             echo "note: desktop portals only accept the app id when 'tamasha' is on the"
             echo "      desktop's PATH; a '--system' install handles that automatically."
         fi
+        echo "note: the binary links against the system Qt6/libmpv libraries installed by --deps."
         ;;
     uninstall)
         rm -f "$BIN/$APP" "$APPS/$APP.desktop" "$LIC/LICENSE" "$DOCS/README.md"
         rm -f "$ICONS"/*/apps/"$APP".png
         rm -rf "$LIB"
+        rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/$APP"
         rmdir "$LIC" "$DOCS" "$ICONS" "$ICONTHEME" 2>/dev/null || true
         refresh_caches
-        echo "Tamasha removed from $BIN, $LIB, $APPS, $ICONS."
+        echo "Tamasha removed from $BIN, $APPS, $ICONS."
         echo "Your settings and playback history are kept in \$HOME/.config/$APP."
         ;;
 esac

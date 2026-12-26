@@ -4,34 +4,38 @@ Source: <https://github.com/hoomaanf/tamasha> · License: GPL-3.0-or-later
 
 A desktop media player that renders through libmpv inside its own OpenGL widget (so it works on
 Wayland and X11), with a PotPlayer-like hotkey set, a real playlist, a ten-band equalizer, GLSL
-shaders, audio visualizations and per-file bookmarks. Needs **mpv** (with libmpv), **PyQt6** and
-**python-mpv**.
+shaders, audio visualizations, Persian/RTL subtitle styling and per-file bookmarks.
+Needs **mpv** (with libmpv), **PyQt6** and **python-mpv**.
 
 ## Install
 
 ### Arch (AUR)
 
-    yay -S tamasha-git                          # after the package is uploaded to the AUR
+    yay -S tamasha-git                          # from the AUR
     cd packaging/aur/tamasha-git && makepkg -si # or build it locally right now
 
 ### Any distribution, from this source tree
 
-    ./packaging/install.sh --deps          # fetch mpv + PyQt6 + python-mpv, then install
-    ./packaging/install.sh                 # install into ~/.local, no root
-    sudo ./packaging/install.sh --system   # install into /usr (also registers the app id)
+    ./packaging/install.sh --deps          # fetch mpv + PyQt6 + python-mpv + compiler + patchelf
+    ./packaging/install.sh                 # compile with Nuitka, install into ~/.local, no root
+    sudo ./packaging/install.sh --system   # compile and install into /usr (also registers the app id)
     ./packaging/install.sh --dry-run       # print the plan, change nothing
     ./packaging/install.sh --uninstall     # remove an installed copy
 
-`--deps` knows Arch/Parch/Manjaro, Debian/Ubuntu, Fedora/RHEL and openSUSE (and falls back to the
-package manager it finds). `--prefix DIR` installs under another prefix (handy for testing).
+`install.sh` compiles Tamasha on the machine with Nuitka (`packaging/build.sh`, fetching Nuitka
+into a build virtualenv if it is missing) and installs the resulting native executable, not a
+copy of the Python sources. The binary goes to `<prefix>/bin/tamasha`, the desktop entry to
+`<prefix>/share/applications` and the icons to `share/icons/hicolor/<size>/apps`. `--deps` knows
+Arch/Parch/Manjaro, Debian/Ubuntu, Fedora/RHEL and openSUSE (and falls back to the package
+manager it finds). `--prefix DIR` installs under another prefix (handy for testing).
 Settings stay in `~/.config/tamasha` and are never touched by the installer.
 
 ### Without installing
 
     python run.py [file|folder|url ...]
 
-Once installed, run `tamasha`. The installer/package put the launcher in `<prefix>/bin/tamasha`, the
-modules in `<prefix>/lib/tamasha`, the desktop entry in `<prefix>/share/applications` and the icons in
+Once installed, run `tamasha`. The installer/package put the compiled binary in
+`<prefix>/bin/tamasha`, the desktop entry in `<prefix>/share/applications` and the icons in
 `share/icons/hicolor/<size>/apps`.
 
 > A user install puts the launcher in `~/.local/bin`. If that directory is not on your shell's PATH,
@@ -44,7 +48,7 @@ modules in `<prefix>/lib/tamasha`, the desktop entry in `<prefix>/share/applicat
     yay -Syu                                  # rebuilds tamasha-git
 
     # from this source tree
-    git pull && ./packaging/install.sh                   # user install
+    git pull && ./packaging/install.sh                   # user install (recompiles with Nuitka)
     git pull && sudo ./packaging/install.sh --system     # system install
 
 **Quit the running player first.** Tamasha is single-instance: a second launch hands its files over
@@ -57,6 +61,7 @@ nothing, that is what happened - look for a running `tamasha`, or start with `--
                                  Menus, buttons, hotkeys and mouse gestures all refer to ids only.
     tamasha/core/player.py       The ONLY place that talks to libmpv. Exposes Qt signals + helpers.
     tamasha/core/session.py      open / next / prev / resume / autoplay-next (player + playlist + history).
+    tamasha/core/playlist_io.py  M3U/M3U8 and XSPF playlist reader/writer.
     tamasha/core/settings.py     ~/.config/tamasha/settings.json (hotkeys, mouse bindings, raw mpv_options)
     tamasha/core/inhibit.py      keeps the screen on / the machine awake while playing (D-Bus)
     tamasha/core/eq.py           the equalizer's state and the mpv audio filter chain it produces
@@ -71,7 +76,9 @@ nothing, that is what happened - look for a running `tamasha`, or start with `--
 
 ## Adding a feature (this is how you "grow wings")
 
-Create `tamasha/features/myfeature.py` (or `~/.config/tamasha/plugins/myfeature.py`):
+Create `tamasha/features/myfeature.py` (or `~/.config/tamasha/plugins/myfeature.py`) and add its
+module name to `BUILTIN` in `tamasha/features/__init__.py` for built-in features so compiled
+builds include it (user plugins need no registration):
 
     def register(ctx):
         P = ctx.player
@@ -87,7 +94,8 @@ Raw mpv options: `"mpv_options": {"sub-codepage": "cp1256", "scale": "ewa_lanczo
 ### Playback
 Open file/folder/URL, drag & drop (Shift = append; .srt/.ass drops load as subtitles), resume where
 you stopped, speed control, frame stepping, A-B repeat, go-to-time, chapters, audio/subtitle track
-menus with delays, single instance, fullscreen with auto-hide, always-on-top (X11), screenshot.
+menus with delays, a second simultaneous subtitle track, single instance, fullscreen with
+auto-hide, always-on-top (X11), screenshot.
 
 ### Playlist
 Each row shows its length on the right; long names are elided (the full name is the tooltip) and the
@@ -96,7 +104,23 @@ total when several rows are picked. Durations are read by a hidden mpv in the ba
 in `~/.config/tamasha/durations.json`; double-click that line (or Playlist menu → "Recalculate the
 total time") to read them again. Files dragged onto the list are added (appended, or inserted where
 they were dropped; playback starts if nothing was playing), rows can be dragged, moved with
-Ctrl+Up / Ctrl+Down, or via the right-click menu. Repeat / shuffle live on Ctrl+R / Ctrl+H.
+Ctrl+Up / Ctrl+Down, or via the right-click menu.
+
+The filter box above the list narrows it by name or path (`Ctrl+F`). Playlists can be opened and
+saved as **M3U**, **M3U8** or **XSPF**; files, folders and URLs can be added without clearing the
+current list. The right-click menu has Play, Play next, Remove, Move up/down, Reveal in folder,
+Copy path, Add files/folder/URL, Open/Save playlist, Sort by name/path, Recalculate the total time,
+Undo and Clear. The playlist is remembered between sessions in `~/.config/tamasha/playlist.m3u8`
+(disable in Preferences → General). Repeat / shuffle live on Ctrl+R / Ctrl+H.
+
+### Subtitles
+Preferences → Subtitles has the full style page: font (any system font), size, bold/italic, text /
+outline / background colours, outline size, shadow, blur, border style, vertical position,
+horizontal and vertical alignment, margins, auto-load mode, text encoding (`auto`, `cp1256`,
+`utf-8`, …) and ASS/SSA override. It includes a live preview, a **Persian / RTL preset** and a
+reset-to-defaults button. Subtitles are rendered by libass with HarfBuzz/FriBidi, so Persian/Arabic
+letter shaping and RTL ordering work with a Persian-capable font. Subtitles menu handles track
+selection, delay, scaling, position and loading external subtitle files.
 
 ### Seek bar
 Hover thumbnails (a second hidden mpv, cached in 5 s steps), chapter marks, bookmark marks, the A-B
@@ -164,6 +188,7 @@ Every action above can be rebound in Preferences → Hotkeys (F5) or in `"hotkey
 | Repeat / shuffle | Ctrl+R / Ctrl+H | Equalizer window | Ctrl+Shift+E |
 | Add bookmark | Ctrl+B | Next / previous bookmark | Ctrl+Alt+→ / ← |
 | Bookmark manager | Ctrl+Shift+B | Move playlist row | Ctrl+↑ / Ctrl+↓ |
+| Filter playlist | Ctrl+F | Undo playlist change | Ctrl+Z (playlist focused) |
 
 ## Settings
 
@@ -173,6 +198,7 @@ Everything lives in `~/.config/tamasha/`:
     history.json     resume positions and "Continue watching"
     bookmarks.json   per-file bookmarks
     durations.json   cached media lengths for the playlist
+    playlist.m3u8    the playlist remembered between sessions
     shaders/         your .hook / .glsl files (Video → Shaders)
     skins/           <name>.qss skins
     plugins/         <name>.py feature modules (same API as tamasha/features/)
@@ -185,7 +211,10 @@ Everything lives in `~/.config/tamasha/`:
     playback   resume, autoplay_next, keep_awake, repeat ("off"/"all"/"one"), shuffle,
                seek_small, seek_medium, seek_large, speed_step
     video      hwdec ("auto-safe"), shaders ([]), visualizer ("bars"/"waves"/"scope"/"off")
-    playlist   auto_duration
+    playlist   auto_duration, autosave
+    subtitles  font, font_size, bold, italic, color, outline_color, back_color, outline_size,
+               shadow_offset, blur, border_style, line_spacing, position, align_x, align_y,
+               margin_x, margin_y, auto, codepage, ass_override
     audio      volume, volume_max, volume_step, mute, eq {enabled, preset, preamp, bands[10]}
     seekbar    preview, preview_width, preview_delay_ms, chapter_marks, bookmark_marks, ab_region
     hotkeys    {"action.id": "Ctrl+X"} (or a list of keys)
@@ -194,8 +223,8 @@ Everything lives in `~/.config/tamasha/`:
 
 ## Roadmap (next stages)
 
-clip cutting · subtitle styling (RTL/Persian) · skins & translations (Persian RTL) · MPRIS · tray ·
-mini mode · stable tagged releases.
+clip cutting · online subtitle search · skins & translations (Persian RTL) · MPRIS · tray ·
+mini mode · ready-made packages (Flatpak/AppImage/deb/rpm) · stable tagged releases.
 
 ## Notes
 

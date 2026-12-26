@@ -58,11 +58,15 @@ DEFAULT_LAYOUT: list = [
     ("Subtitles", [
         "subtitles.toggle",
         ("@sub_tracks", "Subtitle track"),
+        ("@sub_tracks_second", "Second subtitle track"),
         "subtitles.load", "-",
         "subtitles.delay_minus", "subtitles.delay_plus", "subtitles.delay_reset", "-",
         "subtitles.scale_up", "subtitles.scale_down", "subtitles.pos_up", "subtitles.pos_down",
     ]),
     ("Playlist", [
+        "playlist.open", "playlist.save", "-",
+        "playlist.add_files", "playlist.add_folder", "playlist.add_url", "-",
+        "playlist.undo", "playlist.sort_name", "playlist.sort_path", "-",
         "playlist.toggle", "playlist.cycle_repeat", "playlist.toggle_shuffle", "-", "playlist.clear",
     ]),
     "-",

@@ -16,16 +16,34 @@ forgets what was cached and reads everything again.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QRect, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QKeySequence, QPalette, QShortcut
+from PyQt6.QtCore import QEvent, QRect, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import (
+    QDesktopServices,
+    QGuiApplication,
+    QKeySequence,
+    QPalette,
+    QShortcut,
+)
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QApplication, QDockWidget, QLabel, QListWidget, QListWidgetItem, QMenu,
-    QStyle, QStyledItemDelegate, QStyleOptionViewItem, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QApplication,
+    QDockWidget,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from ..core.durations import DurationCache
-from ..core.utils import expand_paths, fmt_time
+from ..core.utils import expand_paths, fmt_time, is_url
 
 
 class PlaylistDelegate(QStyledItemDelegate):
@@ -114,6 +132,12 @@ class PlaylistDock(QDockWidget):
         self.list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.list.setWordWrap(False)
 
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Filter playlist…")
+        self.filter.setClearButtonEnabled(True)
+        self.filter.setToolTip("Filter playlist by name or path (Ctrl+F)")
+        self.filter.textChanged.connect(self._apply_filter)
+
         self.total = QLabel()
         self.total.setObjectName("PlaylistTotal")
         self.total.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -123,8 +147,9 @@ class PlaylistDock(QDockWidget):
 
         sheet = QWidget()
         lay = QVBoxLayout(sheet)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
+        lay.setContentsMargins(4, 4, 4, 0)
+        lay.setSpacing(4)
+        lay.addWidget(self.filter)
         lay.addWidget(self.list, 1)
         lay.addWidget(self.total)
         self.setWidget(sheet)
@@ -138,6 +163,9 @@ class PlaylistDock(QDockWidget):
         self.list.itemSelectionChanged.connect(self._update_total)
         self.list.files_dropped.connect(self._add_paths)
         QShortcut(QKeySequence(Qt.Key.Key_Delete), self.list, activated=self._remove_selected)
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Undo), self.list,
+                  activated=lambda: self.ctx.actions.trigger("playlist.undo"))
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Find), self, activated=self._focus_filter)
         for keys, delta in (("Ctrl+Up", -1), ("Ctrl+Down", +1)):
             shortcut = QShortcut(QKeySequence(keys), self.list,
                                  activated=lambda d=delta: self._move_selected(d))
@@ -159,9 +187,29 @@ class PlaylistDock(QDockWidget):
             item.setData(PlaylistDelegate.TIME_ROLE, self._time_text(path))
             item.setToolTip(path)                       # full name (and where it lives)
             self.list.addItem(item)
+        self._apply_filter()
         if self._auto():
             self.durations.request(pl.items)
         self._update_total()
+
+    def _apply_filter(self, *_args) -> None:
+        query = self.filter.text().strip().casefold()
+        self.list.setDragDropMode(
+            QAbstractItemView.DragDropMode.NoDragDrop if query
+            else QAbstractItemView.DragDropMode.InternalMove
+        )
+        self.list.setAcceptDrops(not query)
+        self.list.viewport().setAcceptDrops(not query)
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            item.setHidden(bool(query) and query not in str(item.toolTip()).casefold())
+
+    def _focus_filter(self) -> None:
+        self.filter.setFocus()
+        self.filter.selectAll()
+
+    def _selected_rows(self) -> list[int]:
+        return sorted(self.list.row(item) for item in self.list.selectedItems())
 
     def _time_text(self, path: str, duration: float | None = None) -> str:
         if duration is None:
@@ -247,11 +295,17 @@ class PlaylistDock(QDockWidget):
     def _on_moved(self, *_):
         order = [self.list.item(r).data(Qt.ItemDataRole.UserRole) for r in range(self.list.count())]
         self.ctx.playlist.reorder(order)
-        QTimer.singleShot(0, self.refresh)   # rebuild labels once the drop has finished
+        # rebuild labels, refresh the total and persist once the drop has finished
+        QTimer.singleShot(0, self._after_reorder)
+
+    def _after_reorder(self) -> None:
+        pl = self.ctx.playlist
+        pl.changed.emit()
+        pl.current_changed.emit(pl.current)
 
     def _move_selected(self, delta: int) -> None:
         items = self.ctx.playlist.items
-        rows = sorted({self.list.row(i) for i in self.list.selectedItems()})
+        rows = self._selected_rows()
         if not rows:
             return
         moved = [items[r] for r in rows]
@@ -266,18 +320,71 @@ class PlaylistDock(QDockWidget):
             self.list.scrollToItem(self.list.item(max(0, min(len(items) - 1, rows[0] + delta))))
 
     def _remove_selected(self) -> None:
-        self.ctx.playlist.remove([self.list.row(i) for i in self.list.selectedItems()])
+        rows = self._selected_rows()
+        if rows:
+            self.ctx.playlist.remove(rows)
 
-    def _menu(self, pos) -> None:
+    # ---- copy / reveal / play next --------------------------------------
+    def _play_next(self, rows: list[int]) -> None:
+        if self.ctx.playlist.move_next(rows):
+            self.ctx.player.osd("Moved to play next")
+
+    def _copy_paths(self, rows: list[int]) -> None:
+        paths = [self.ctx.playlist.path_at(r) for r in rows]
+        paths = [p for p in paths if p]
+        if paths:
+            QGuiApplication.clipboard().setText("\n".join(paths))
+            self.ctx.player.osd(f"Copied {len(paths)} path(s)")
+
+    def _reveal(self, path: str) -> None:
+        folder = Path(path).expanduser().parent
+        if folder.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    # ---- context menu ---------------------------------------------------
+    def _build_menu(self, clicked_row: int | None) -> QMenu:
+        ctx = self.ctx
+        pl = ctx.playlist
         menu = QMenu(self)
-        item = self.list.itemAt(pos)
-        if item is not None:
-            menu.addAction("Play", lambda: self.ctx.session.play_index(self.list.row(item)))
-            menu.addAction("Remove", self._remove_selected)
+        rows = self._selected_rows()
+        if clicked_row is not None:
+            if clicked_row not in rows:
+                rows = [clicked_row]
+            menu.addAction("Play", lambda: ctx.session.play_index(clicked_row))
+            menu.addAction("Play next", lambda: self._play_next(rows))
+            menu.addAction("Remove from playlist", self._remove_selected)
             menu.addSeparator()
             menu.addAction("Move up", lambda: self._move_selected(-1))
             menu.addAction("Move down", lambda: self._move_selected(+1))
             menu.addSeparator()
+            path = pl.path_at(clicked_row)
+            if path and not is_url(path):
+                reveal = menu.addAction("Reveal in folder", lambda p=path: self._reveal(p))
+                reveal.setEnabled(Path(path).expanduser().parent.is_dir())
+            copy = menu.addAction("Copy path", lambda: self._copy_paths(rows))
+            copy.setEnabled(bool(rows))
+            menu.addSeparator()
+        menu.addAction("Add files…", lambda: ctx.actions.trigger("playlist.add_files"))
+        menu.addAction("Add folder…", lambda: ctx.actions.trigger("playlist.add_folder"))
+        menu.addAction("Add URL…", lambda: ctx.actions.trigger("playlist.add_url"))
+        menu.addSeparator()
+        menu.addAction("Open playlist…", lambda: ctx.actions.trigger("playlist.open"))
+        menu.addAction("Save playlist…", lambda: ctx.actions.trigger("playlist.save"))
         menu.addAction("Recalculate the total time", self.recalculate)
-        menu.addAction("Clear playlist", self.ctx.playlist.clear)
-        menu.exec(self.list.mapToGlobal(pos))
+        menu.addAction("Sort by name", lambda: ctx.actions.trigger("playlist.sort_name"))
+        menu.addAction("Sort by path", lambda: ctx.actions.trigger("playlist.sort_path"))
+        undo = menu.addAction("Undo playlist change", lambda: ctx.actions.trigger("playlist.undo"))
+        undo.setEnabled(pl.can_undo())
+        menu.addSeparator()
+        menu.addAction("Clear playlist", lambda: ctx.actions.trigger("playlist.clear"))
+        return menu
+
+    def _menu(self, pos) -> None:
+        item = self.list.itemAt(pos)
+        clicked_row = self.list.row(item) if item is not None else None
+        if item is not None and not item.isSelected():
+            self.list.clearSelection()
+            item.setSelected(True)
+            self.list.setCurrentItem(item)
+        menu = self._build_menu(clicked_row)
+        menu.exec(self.list.viewport().mapToGlobal(pos))

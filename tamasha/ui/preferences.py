@@ -4,15 +4,16 @@ To add a page: write a QWidget with an apply() method and add it in PreferencesD
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QUrl
-from PyQt6.QtGui import QColor, QDesktopServices, QKeySequence
+from PyQt6.QtCore import Qt, QUrl, pyqtSignal
+from PyQt6.QtGui import QColor, QDesktopServices, QFontDatabase, QKeySequence
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
-    QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
-    QStackedWidget, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+    QHBoxLayout, QHeaderView, QKeySequenceEdit, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+    QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
-from ..core.settings import config_dir
+from ..core.settings import DEFAULTS, config_dir
 from .theme import apply_theme, available_styles as style_names, current_style
 
 
@@ -24,6 +25,8 @@ class GeneralPage(QWidget):
         form = QFormLayout(self)
         self.single = QCheckBox("Open files in the running window")
         self.single.setChecked(bool(s.get("general.single_instance")))
+        self.playlist_autosave = QCheckBox("Remember the playlist between sessions")
+        self.playlist_autosave.setChecked(bool(s.get("playlist.autosave", True)))
         self.follow = QCheckBox("Follow the desktop appearance (style, colours, icons)")
         self.follow.setChecked(bool(s.get("ui.follow_system", True)))
 
@@ -46,6 +49,7 @@ class GeneralPage(QWidget):
         self.system_icons.setChecked(bool(s.get("ui.system_icons", True)))
 
         form.addRow(self.single)
+        form.addRow(self.playlist_autosave)
         form.addRow(self.follow)
         form.addRow("Widget style", self.style)
         form.addRow("Skin", self.skin)
@@ -76,6 +80,7 @@ class GeneralPage(QWidget):
     def apply(self):
         s = self.ctx.settings
         s.set("general.single_instance", self.single.isChecked())
+        s.set("playlist.autosave", self.playlist_autosave.isChecked())
         s.set("ui.follow_system", self.follow.isChecked())
         s.set("ui.style", self.style.currentData() or "auto")
         s.set("ui.skin", self.skin.currentText())
@@ -164,6 +169,296 @@ class VideoPage(QWidget):
             self.ctx.settings.set("video.hwdec", v)
             self.ctx.player.set("hwdec", v)
         self.ctx.settings.set("video.visualizer", self.visualizer.currentData() or "bars")
+
+
+class SubtitlesPage(QWidget):
+    PERSIAN_FONTS = ("Vazirmatn", "Vazir", "Sahel", "Shabnam", "Samim", "Noto Naskh Arabic",
+                     "Noto Sans Arabic", "DejaVu Sans")
+
+    def __init__(self, ctx):
+        super().__init__()
+        self.ctx = ctx
+        s = ctx.settings
+        d = DEFAULTS["subtitles"]
+        form = QFormLayout(self)
+
+        def hbox(*widgets):
+            box = QHBoxLayout()
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(6)
+            for w in widgets:
+                if isinstance(w, str):
+                    box.addWidget(QLabel(w))
+                else:
+                    box.addWidget(w)
+            box.addStretch(1)
+            host = QWidget()
+            host.setLayout(box)
+            return host
+
+        # ---- font ----
+        self.font = QComboBox()
+        self.font.setEditable(True)
+        self.font.addItem("sans-serif")
+        try:
+            families = sorted(set(QFontDatabase.families()))
+        except Exception:
+            families = []
+        for family in families:
+            self.font.addItem(family)
+        self.font.setCurrentText(str(s.get("subtitles.font", d["font"])))
+
+        self.size = QDoubleSpinBox()
+        self.size.setRange(4.0, 400.0)
+        self.size.setDecimals(1)
+        self.size.setSingleStep(1.0)
+        self.size.setValue(float(s.get("subtitles.font_size", d["font_size"])))
+        self.bold = QCheckBox("Bold")
+        self.bold.setChecked(bool(s.get("subtitles.bold", d["bold"])))
+        self.italic = QCheckBox("Italic")
+        self.italic.setChecked(bool(s.get("subtitles.italic", d["italic"])))
+        form.addRow("Font", self.font)
+        form.addRow("Size", hbox(self.size, self.bold, self.italic))
+
+        # ---- colours (mpv uses #AARRGGBB) ----
+        self.color = _ColorButton(s.get("subtitles.color", d["color"]), "Subtitle text colour")
+        self.outline_color = _ColorButton(s.get("subtitles.outline_color", d["outline_color"]),
+                                          "Subtitle outline colour")
+        self.back_color = _ColorButton(s.get("subtitles.back_color", d["back_color"]),
+                                       "Subtitle shadow / box colour")
+        form.addRow("Colours", hbox("Text", self.color, "Outline", self.outline_color,
+                                    "Back", self.back_color))
+
+        # ---- outline / shadow ----
+        self.outline_size = QDoubleSpinBox()
+        self.outline_size.setRange(0.0, 20.0)
+        self.outline_size.setSingleStep(0.1)
+        self.outline_size.setValue(float(s.get("subtitles.outline_size", d["outline_size"])))
+        self.shadow = QDoubleSpinBox()
+        self.shadow.setRange(-20.0, 20.0)
+        self.shadow.setSingleStep(0.5)
+        self.shadow.setValue(float(s.get("subtitles.shadow_offset", d["shadow_offset"])))
+        self.blur = QDoubleSpinBox()
+        self.blur.setRange(0.0, 20.0)
+        self.blur.setSingleStep(0.5)
+        self.blur.setValue(float(s.get("subtitles.blur", d["blur"])))
+        form.addRow("Style", hbox("Outline", self.outline_size, "Shadow", self.shadow,
+                                  "Blur", self.blur))
+
+        self.border_style = QComboBox()
+        for label, value in (("Outline + shadow", "outline-and-shadow"),
+                             ("Opaque box", "opaque-box"),
+                             ("Background box", "background-box")):
+            self.border_style.addItem(label, value)
+        self._select_data(self.border_style, str(s.get("subtitles.border_style", d["border_style"])))
+        form.addRow("Border style", self.border_style)
+
+        # ---- placement ----
+        self.position = QDoubleSpinBox()
+        self.position.setRange(0.0, 150.0)
+        self.position.setSingleStep(1.0)
+        self.position.setValue(float(s.get("subtitles.position", d["position"])))
+        self.align_x = QComboBox()
+        self.align_x.addItems(["left", "center", "right"])
+        self.align_x.setCurrentText(str(s.get("subtitles.align_x", d["align_x"])))
+        self.align_y = QComboBox()
+        self.align_y.addItems(["top", "center", "bottom"])
+        self.align_y.setCurrentText(str(s.get("subtitles.align_y", d["align_y"])))
+        form.addRow("Position", hbox("Vertical", self.position, "Horizontal", self.align_x,
+                                     "Anchor", self.align_y))
+
+        self.margin_x = QSpinBox()
+        self.margin_x.setRange(0, 2000)
+        self.margin_x.setValue(int(s.get("subtitles.margin_x", d["margin_x"])))
+        self.margin_y = QSpinBox()
+        self.margin_y.setRange(0, 2000)
+        self.margin_y.setValue(int(s.get("subtitles.margin_y", d["margin_y"])))
+        form.addRow("Margins", hbox("X", self.margin_x, "Y", self.margin_y))
+
+        # ---- behaviour ----
+        self.auto = QComboBox()
+        for label, value in (("Off", "no"), ("Exact filename match", "exact"),
+                             ("Fuzzy match", "fuzzy"), ("All subtitles in folder", "all")):
+            self.auto.addItem(label, value)
+        self._select_data(self.auto, str(s.get("subtitles.auto", d["auto"])))
+        form.addRow("Auto-load subtitles", self.auto)
+
+        self.codepage = QComboBox()
+        self.codepage.setEditable(True)
+        self.codepage.addItems(["auto", "utf-8", "cp1256", "windows-1256", "iso-8859-6",
+                                "cp1251", "cp1252"])
+        self.codepage.setCurrentText(str(s.get("subtitles.codepage", d["codepage"])))
+        form.addRow("Text encoding", self.codepage)
+
+        self.ass_override = QComboBox()
+        for label, value in (("Scale / position only (mpv default)", "scale"),
+                             ("Apply style overrides", "yes"),
+                             ("Force all style options", "force"),
+                             ("Keep ASS styles", "no"),
+                             ("Strip ASS styling", "strip")):
+            self.ass_override.addItem(label, value)
+        self._select_data(self.ass_override, str(s.get("subtitles.ass_override", d["ass_override"])))
+        form.addRow("ASS / SSA subtitles", self.ass_override)
+
+        # ---- preview + presets ----
+        self.preview = QLabel("سلام دنیا — نمونه زیرنویس فارسی / Subtitle preview")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumHeight(58)
+        form.addRow("Preview", self.preview)
+
+        btn_persian = QPushButton("Persian / RTL preset")
+        btn_persian.setToolTip("Pick a Persian-capable font and readable style for Persian subtitles")
+        btn_persian.clicked.connect(self._persian_preset)
+        btn_reset = QPushButton("Reset to defaults")
+        btn_reset.clicked.connect(self._reset_defaults)
+        form.addRow(hbox(btn_persian, btn_reset))
+
+        note = QLabel("Persian/Arabic letter shaping and RTL ordering are handled by libass; "
+                      "pick a Persian font (e.g. Vazirmatn) or use the preset. Encoding 'auto' "
+                      "detects UTF-8/legacy encodings; cp1256 is Windows-1256 Persian.")
+        note.setWordWrap(True)
+        form.addRow(note)
+
+        for w in (self.color, self.outline_color, self.back_color):
+            w.color_changed.connect(self._update_preview)
+        self.font.currentTextChanged.connect(self._update_preview)
+        self.size.valueChanged.connect(self._update_preview)
+        self._update_preview()
+
+    @staticmethod
+    def _select_data(combo: QComboBox, value: str) -> None:
+        i = combo.findData(value)
+        combo.setCurrentIndex(i if i >= 0 else 0)
+
+    def _update_preview(self, *_args) -> None:
+        c = self.color.color()
+        font = self.font.currentText().strip() or "sans-serif"
+        px = max(10, min(32, int(self.size.value() / 2)))
+        self.preview.setStyleSheet(
+            "background-color: rgba(20,20,24,255);"
+            f"color: rgba({c.red()},{c.green()},{c.blue()},{c.alpha()});"
+            f"font-family: \"{font}\"; font-size: {px}px; padding: 8px;"
+            "border: 1px solid rgba(255,255,255,40);"
+        )
+
+    def _persian_preset(self) -> None:
+        families = {self.font.itemText(i): self.font.itemText(i) for i in range(self.font.count())}
+        lowered = {name.lower(): name for name in families}
+        font = next((families[f] for f in self.PERSIAN_FONTS if f in families), None)
+        if font is None:
+            font = next((lowered[f.lower()] for f in self.PERSIAN_FONTS
+                         if f.lower() in lowered), "sans-serif")
+        self.font.setCurrentText(font)
+        self.size.setValue(44.0)
+        self.bold.setChecked(False)
+        self.italic.setChecked(False)
+        self.outline_size.setValue(2.0)
+        self.shadow.setValue(1.0)
+        self.blur.setValue(0.0)
+        self._select_data(self.border_style, "outline-and-shadow")
+        self.position.setValue(95.0)
+        self._select_data(self.auto, "fuzzy")
+        self.codepage.setCurrentText("auto")
+        self._select_data(self.ass_override, "force")
+        self._update_preview()
+
+    def _reset_defaults(self) -> None:
+        d = DEFAULTS["subtitles"]
+        self.font.setCurrentText(str(d["font"]))
+        self.size.setValue(float(d["font_size"]))
+        self.bold.setChecked(bool(d["bold"]))
+        self.italic.setChecked(bool(d["italic"]))
+        self.color.set_color(_mpv_to_color(d["color"]))
+        self.outline_color.set_color(_mpv_to_color(d["outline_color"]))
+        self.back_color.set_color(_mpv_to_color(d["back_color"]))
+        self.outline_size.setValue(float(d["outline_size"]))
+        self.shadow.setValue(float(d["shadow_offset"]))
+        self.blur.setValue(float(d["blur"]))
+        self._select_data(self.border_style, d["border_style"])
+        self.position.setValue(float(d["position"]))
+        self.align_x.setCurrentText(d["align_x"])
+        self.align_y.setCurrentText(d["align_y"])
+        self.margin_x.setValue(int(d["margin_x"]))
+        self.margin_y.setValue(int(d["margin_y"]))
+        self._select_data(self.auto, d["auto"])
+        self.codepage.setCurrentText(d["codepage"])
+        self._select_data(self.ass_override, d["ass_override"])
+        self._update_preview()
+
+    def apply(self):
+        s = self.ctx.settings
+        s.set("subtitles.font", self.font.currentText().strip() or "sans-serif")
+        s.set("subtitles.font_size", round(float(self.size.value()), 1))
+        s.set("subtitles.bold", self.bold.isChecked())
+        s.set("subtitles.italic", self.italic.isChecked())
+        s.set("subtitles.color", _color_to_mpv(self.color.color()))
+        s.set("subtitles.outline_color", _color_to_mpv(self.outline_color.color()))
+        s.set("subtitles.back_color", _color_to_mpv(self.back_color.color()))
+        s.set("subtitles.outline_size", round(float(self.outline_size.value()), 2))
+        s.set("subtitles.shadow_offset", round(float(self.shadow.value()), 2))
+        s.set("subtitles.blur", round(float(self.blur.value()), 2))
+        s.set("subtitles.border_style", self.border_style.currentData())
+        s.set("subtitles.position", round(float(self.position.value()), 1))
+        s.set("subtitles.align_x", self.align_x.currentText())
+        s.set("subtitles.align_y", self.align_y.currentText())
+        s.set("subtitles.margin_x", int(self.margin_x.value()))
+        s.set("subtitles.margin_y", int(self.margin_y.value()))
+        s.set("subtitles.auto", self.auto.currentData())
+        s.set("subtitles.codepage", self.codepage.currentText().strip() or "auto")
+        s.set("subtitles.ass_override", self.ass_override.currentData())
+
+
+class _ColorButton(QPushButton):
+    color_changed = pyqtSignal()
+
+    def __init__(self, initial: str, title: str, parent=None):
+        super().__init__(parent)
+        self._title = title
+        self._color = _mpv_to_color(initial)
+        self.setMinimumWidth(96)
+        self.clicked.connect(self._pick)
+        self._sync()
+
+    def color(self) -> QColor:
+        return QColor(self._color)
+
+    def set_color(self, c: QColor) -> None:
+        self._color = QColor(c)
+        self._sync()
+        self.color_changed.emit()
+
+    def _pick(self) -> None:
+        c = QColorDialog.getColor(self._color, self, self._title,
+                                  QColorDialog.ColorDialogOption.ShowAlphaChannel)
+        if c.isValid():
+            self.set_color(c)
+
+    def _sync(self) -> None:
+        c = self._color
+        self.setText(f"#{c.alpha():02X}{c.red():02X}{c.green():02X}{c.blue():02X}")
+        lum = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
+        fg = "#111111" if lum > 150 else "#f5f5f5"
+        self.setStyleSheet(
+            f"QPushButton {{ background-color: rgba({c.red()},{c.green()},{c.blue()},{c.alpha()});"
+            f" color: {fg}; border: 1px solid rgba(128,128,128,160); padding: 3px 6px; }}"
+        )
+
+
+def _mpv_to_color(text: str) -> QColor:
+    """mpv colours are '#RRGGBB' or '#AARRGGBB' -> QColor."""
+    h = str(text or "").strip().lstrip("#")
+    try:
+        if len(h) == 8:
+            return QColor(int(h[2:4], 16), int(h[4:6], 16), int(h[6:8], 16), int(h[0:2], 16))
+        if len(h) == 6:
+            return QColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    except ValueError:
+        pass
+    return QColor("white")
+
+
+def _color_to_mpv(c: QColor) -> str:
+    return f"#{c.alpha():02X}{c.red():02X}{c.green():02X}{c.blue():02X}"
 
 
 class AudioPage(QWidget):
@@ -337,13 +632,14 @@ class AdvancedPage(QWidget):
 
 
 class PreferencesDialog(QDialog):
-    PAGES = [("General", GeneralPage), ("Playback", PlaybackPage), ("Video", VideoPage), ("Audio", AudioPage),
-             ("Hotkeys", HotkeysPage), ("Mouse", MousePage), ("Advanced", AdvancedPage)]
+    PAGES = [("General", GeneralPage), ("Playback", PlaybackPage), ("Video", VideoPage),
+             ("Subtitles", SubtitlesPage), ("Audio", AudioPage), ("Hotkeys", HotkeysPage),
+             ("Mouse", MousePage), ("Advanced", AdvancedPage)]
 
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Preferences")
-        self.resize(820, 560)
+        self.resize(900, 600)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.setFixedWidth(170)

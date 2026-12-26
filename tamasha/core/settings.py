@@ -35,8 +35,31 @@ DEFAULTS: dict = {
         "speed_step": 0.1,
     },
     "video": {"hwdec": "auto-safe", "shaders": [], "visualizer": "bars"},
+    "subtitles": {
+        "font": "sans-serif",
+        "font_size": 38.0,
+        "bold": False,
+        "italic": False,
+        "color": "#FFFFFFFF",
+        "outline_color": "#FF000000",
+        "back_color": "#AF000000",
+        "outline_size": 1.65,
+        "shadow_offset": 0.0,
+        "blur": 0.0,
+        "border_style": "outline-and-shadow",
+        "line_spacing": 0.0,
+        "position": 100.0,
+        "align_x": "center",
+        "align_y": "bottom",
+        "margin_x": 19,
+        "margin_y": 34,
+        "auto": "exact",
+        "codepage": "auto",
+        "ass_override": "scale",
+    },
     "playlist": {
         "auto_duration": True,    # read lengths in the background (per item and the total)
+        "autosave": True,         # remember the playlist between sessions
     },
     "audio": {"volume": 100, "volume_max": 200, "volume_step": 5, "mute": False,
               # graphic equalizer (see core/eq.py); "Custom" is not a preset name
